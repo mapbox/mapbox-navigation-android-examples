@@ -36,6 +36,21 @@
             </intent-filter>
 
         </service>
+
+        <!-- Experimental 3D lanes navigation, shown as a separate app in Android Auto. -->
+        <service
+            android:name=".lanes3d.Lanes3dCarAppService"
+            android:exported="true"
+            android:label="@string/lanes3d_app_name"
+            android:icon="@mipmap/ic_launcher"
+            android:foregroundServiceType="location">
+
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+
+        </service>
     </application>
 
 </manifest>

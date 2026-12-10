@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.lifecycleScope
 import com.mapbox.android.core.permissions.PermissionsManager
 import com.mapbox.api.directions.v5.models.Bearing
 import com.mapbox.api.directions.v5.models.RouteOptions
@@ -31,17 +32,11 @@ import com.mapbox.common.location.Location
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
-import com.mapbox.maps.ImageHolder
-import com.mapbox.maps.MapboxMap
 import com.mapbox.maps.extension.compose.DisposableMapEffect
 import com.mapbox.maps.extension.compose.MapEffect
 import com.mapbox.maps.extension.compose.MapboxMap
-import com.mapbox.maps.extension.compose.style.BooleanValue
-import com.mapbox.maps.extension.compose.style.standard.MapboxStandardStyle
-import com.mapbox.maps.extension.compose.style.standard.rememberStandardStyleState
+import com.mapbox.maps.extension.compose.style.MapStyle
 import com.mapbox.maps.logI
-import com.mapbox.maps.plugin.LocationPuck2D
-import com.mapbox.maps.plugin.animation.camera
 import com.mapbox.maps.plugin.gestures.OnMapLongClickListener
 import com.mapbox.maps.plugin.locationcomponent.DefaultLocationProvider
 import com.mapbox.maps.plugin.locationcomponent.OnIndicatorPositionChangedListener
@@ -53,6 +48,10 @@ import com.mapbox.navigation.base.formatter.DistanceFormatterOptions
 import com.mapbox.navigation.base.route.NavigationRoute
 import com.mapbox.navigation.base.route.NavigationRouterCallback
 import com.mapbox.navigation.base.route.RouterFailure
+import com.mapbox.navigation.coordination.scope.presenter.NavigationPresenter
+import com.mapbox.navigation.coordination.scope.presenter.PresentersScreenContext
+import com.mapbox.navigation.coordination.scope.presenter.map.CameraMode
+import com.mapbox.navigation.coordination.scope.presenter.preview.RoutesPreviewPresenter
 import com.mapbox.navigation.core.MapboxNavigation
 import com.mapbox.navigation.core.directions.session.RoutesObserver
 import com.mapbox.navigation.core.formatter.MapboxDistanceFormatter
@@ -67,20 +66,13 @@ import com.mapbox.navigation.core.trip.session.TripSessionState
 import com.mapbox.navigation.core.trip.session.TripSessionStateObserver
 import com.mapbox.navigation.examples.androidauto.CarAppSyncComponent
 import com.mapbox.navigation.examples.androidauto.PhoneScreen
+import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dCoordination
+import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dCoordination.logQuality
+import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dMapStyle
 import com.mapbox.navigation.tripdata.maneuver.api.MapboxManeuverApi
 import com.mapbox.navigation.tripdata.maneuver.model.Maneuver
 import com.mapbox.navigation.ui.androidauto.screenmanager.MapboxScreen
-import com.mapbox.navigation.ui.components.R
 import com.mapbox.navigation.ui.components.maneuver.view.MapboxManeuverView
-import com.mapbox.navigation.ui.maps.camera.NavigationCamera
-import com.mapbox.navigation.ui.maps.camera.data.MapboxNavigationViewportDataSource
-import com.mapbox.navigation.ui.maps.camera.lifecycle.NavigationBasicGesturesHandler
-import com.mapbox.navigation.ui.maps.camera.transition.NavigationCameraTransitionOptions
-import com.mapbox.navigation.ui.maps.location.NavigationLocationProvider
-import com.mapbox.navigation.ui.maps.route.line.api.MapboxRouteLineApi
-import com.mapbox.navigation.ui.maps.route.line.api.MapboxRouteLineView
-import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineApiOptions
-import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineViewOptions
 
 /**
  * Phone-side screen for the Android Auto example.
@@ -96,6 +88,10 @@ import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineViewOptions
  * - Tap "Start navigation" to begin active guidance; this also switches the car screen
  * - Tap "Done" once arrived to go back to free drive
  *
+ * The map is driven by the coordination layer, like the 3D lanes car screen: [NavigationPresenter]
+ * draws the active route, the puck and the 3D lanes, and [RoutesPreviewPresenter] draws previewed
+ * routes. See [Lanes3dCoordination].
+ *
  * Location permissions are requested at startup - the car screen can't do this itself, and
  * without it neither the phone nor the car screen can start a trip session.
  */
@@ -103,18 +99,21 @@ import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineViewOptions
 @OptIn(ExperimentalPreviewMapboxNavigationAPI::class)
 class MainActivity : AppCompatActivity(), PhoneScreen {
 
-    private var navigationCamera: NavigationCamera? = null
-    private var viewportDataSource: MapboxNavigationViewportDataSource? = null
-    private var mapboxMap: MapboxMap? = null
+    // The coordination layer draws the route line, the location puck and the 3D lanes, and drives
+    // the camera. The navigation context is shared with the 3D lanes car screen.
+    private val screenContext: PresentersScreenContext = PresentersScreenContext.create()
+    private val navigationPresenter: NavigationPresenter =
+        Lanes3dCoordination.createNavigationPresenter(screenContext)
+    private val routesPreviewPresenter: RoutesPreviewPresenter = RoutesPreviewPresenter.create(
+        Lanes3dCoordination.navigationContext,
+        screenContext,
+    ) {
+        camera { overview { padding(OVERVIEW_PADDING) } }
+    }
+    private var isPreviewShown = false
 
-    private val routeLineApi = MapboxRouteLineApi(
-        MapboxRouteLineApiOptions.Builder()
-            .vanishingRouteLineEnabled(true)
-            .build()
-    )
-    private lateinit var routeLineView: MapboxRouteLineView
-
-    private val navigationLocationProvider = NavigationLocationProvider()
+    // Last navigation location, used as the origin of route requests.
+    private var lastLocation: Location? = null
 
     private val maneuverApi by lazy {
         MapboxManeuverApi(
@@ -133,7 +132,6 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         isTripSessionStarted = state == TripSessionState.STARTED
     }
 
-    private var firstLocationUpdateReceived = false
     private var awaitingPhoneActiveGuidance = false
 
     private val locationObserver = object : LocationObserver {
@@ -142,49 +140,26 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         }
 
         override fun onNewLocationMatcherResult(locationMatcherResult: LocationMatcherResult) {
-            val enhancedLocation = locationMatcherResult.enhancedLocation
-            navigationLocationProvider.changePosition(
-                location = enhancedLocation,
-                keyPoints = locationMatcherResult.keyPoints,
-            )
-            viewportDataSource?.onLocationChanged(enhancedLocation)
-            viewportDataSource?.evaluate()
-
-            // Move the camera to the user's location as soon as it's known - otherwise the
-            // camera never leaves its initial default position and the puck can end up off
-            // screen even though it's rendering correctly. Only mark this done once
-            // navigationCamera is actually non-null - it's set asynchronously by the map's
-            // DisposableMapEffect, which can race against the first location update, and a
-            // dropped call here would never be retried.
-            if (!firstLocationUpdateReceived) {
-                navigationCamera?.let { camera ->
-                    firstLocationUpdateReceived = true
-                    camera.requestNavigationCameraToFollowing(
-                        stateTransitionOptions = NavigationCameraTransitionOptions.Builder()
-                            .maxDuration(0) // instant transition
-                            .build(),
-                    )
-                }
-            }
+            // The coordination layer reads locations from MapboxNavigation itself.
+            lastLocation = locationMatcherResult.enhancedLocation
         }
     }
 
     // Arrival is detected in CarAppSyncComponent instead of here, so it keeps working while this
     // activity is backgrounded/locked and only the car screen is being driven.
 
-    // Keeps the drawn route line in sync with the active route - most importantly on an
-    // automatic reroute (e.g. the driver goes off-route), where the puck would otherwise keep
-    // moving along the new route while the map kept showing the old, now-stale route line.
+    // The navigation presenter shows active routes (including reroutes) by itself; the preview
+    // presenter needs the previewed routes explicitly.
     private val routesObserver = RoutesObserver { result ->
         renderRoutes(
             result.navigationRoutes.ifEmpty {
                 mapboxNavigation.getRoutesPreview()?.routesList.orEmpty()
             },
+            isPreview = result.navigationRoutes.isEmpty(),
         )
     }
 
-    // Updates the geometry index used by the puck-position listener for the vanishing route
-    // line, and keeps the camera's route-following framing up to date.
+    // Keeps the maneuver banner up to date.
     private val routeProgressObserver = RouteProgressObserver { routeProgress ->
         maneuverRouteId = routeProgress.navigationRoute.id
         maneuverApi.getManeuvers(routeProgress).fold(
@@ -194,13 +169,6 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
             },
             { maneuvers = it },
         )
-        viewportDataSource?.onRouteProgressChanged(routeProgress)
-        viewportDataSource?.evaluate()
-        mapboxMap?.style?.let { style ->
-            routeLineApi.updateWithRouteProgress(routeProgress) { result ->
-                routeLineView.renderRouteLineUpdate(style, result)
-            }
-        }
     }
 
     private val mapboxNavigation: MapboxNavigation by requireMapboxNavigation(
@@ -280,11 +248,13 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
             )
         }
 
-        routeLineView = MapboxRouteLineView(
-            MapboxRouteLineViewOptions.Builder(this)
-                .slotName("middle")
-                .build(),
-        )
+        navigationPresenter.configure {
+            camera {
+                following { padding(FOLLOWING_PADDING) }
+                routeOverview { padding(OVERVIEW_PADDING) }
+            }
+        }
+        navigationPresenter.logQuality(lifecycleScope, LOG_TAG)
 
         setContent {
             Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -297,8 +267,9 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
 
     override fun onDestroy() {
         super.onDestroy()
-        routeLineApi.cancel()
-        routeLineView.cancel()
+        screenContext.setMap(null)
+        routesPreviewPresenter.destroy()
+        navigationPresenter.destroy()
         maneuverApi.cancel()
     }
 
@@ -308,7 +279,7 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
             logI(LOG_TAG, "Location permissions are not granted, route request ignored")
             return
         }
-        val originLocation = navigationLocationProvider.lastLocation ?: run {
+        val originLocation = lastLocation ?: run {
             logI(LOG_TAG, "No location fix yet, route request ignored")
             return
         }
@@ -362,21 +333,14 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         }
         uiState = activeGuidance
         CarAppSyncComponent.getInstance().notifyActiveGuidance()
-        // Instant, not animated - otherwise the camera (and with it, the puck's apparent
-        // heading, since FOLLOWING keeps the puck screen-up by rotating the map to match travel
-        // direction) takes several seconds to catch up to the route direction right as guidance
-        // starts.
-        navigationCamera?.requestNavigationCameraToFollowing(
-            stateTransitionOptions = NavigationCameraTransitionOptions.Builder()
-                .maxDuration(0)
-                .build(),
-        )
+        renderRoutes(activeGuidance.routes, isPreview = false)
+        applyCameraAction(CameraAction.FOLLOWING)
     }
 
     @SuppressLint("MissingPermission")
     private fun finishTrip() {
         awaitingPhoneActiveGuidance = false
-        // routesObserver clears the route line and viewport route data in response to this.
+        // routesObserver clears the route line in response to this.
         mapboxNavigation.setRoutesPreview(emptyList())
         mapboxNavigation.setNavigationRoutes(emptyList())
         uiState = CarAppUiStateReducer.reduce(uiState, MapboxScreen.FREE_DRIVE)
@@ -389,14 +353,14 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         // Removing the preview can report FreeDrive before the SDK confirms ActiveGuidance.
         if (awaitingPhoneActiveGuidance) return
         uiState = CarAppUiStateReducer.reduce(uiState, MapboxScreen.FREE_DRIVE)
-        renderRoutes(emptyList())
+        renderRoutes(emptyList(), isPreview = false)
         applyCameraAction(uiState.cameraAction())
     }
 
     override fun onRoutePreview(routes: List<NavigationRoute>) {
         awaitingPhoneActiveGuidance = false
         uiState = CarAppUiStateReducer.reduce(uiState, MapboxScreen.ROUTE_PREVIEW, routes)
-        renderRoutes(routes)
+        renderRoutes(routes, isPreview = true)
         applyCameraAction(uiState.cameraAction())
     }
 
@@ -405,7 +369,7 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         val cameraAction = activeGuidanceCameraAction(uiState, awaitingPhoneActiveGuidance)
         awaitingPhoneActiveGuidance = false
         uiState = CarAppUiStateReducer.reduce(uiState, MapboxScreen.ACTIVE_GUIDANCE, routes)
-        renderRoutes(routes)
+        renderRoutes(routes, isPreview = false)
         applyCameraAction(cameraAction)
     }
 
@@ -414,34 +378,33 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         applyCameraAction(uiState.cameraAction())
     }
 
-    private fun renderRoutes(routes: List<NavigationRoute>) {
+    private fun renderRoutes(routes: List<NavigationRoute>, isPreview: Boolean) {
         if (routes.firstOrNull()?.id != maneuverRouteId || routes.isEmpty()) {
             maneuvers = emptyList()
             maneuverRouteId = null
         }
-        mapboxMap?.style?.let { style ->
-            if (routes.isEmpty()) {
-                routeLineApi.clearRouteLine { value ->
-                    routeLineView.renderClearRouteLineValue(style, value)
-                }
-            } else {
-                routeLineApi.setNavigationRoutes(routes) { value ->
-                    routeLineView.renderRouteDrawData(style, value)
-                }
-            }
+        // Active routes are drawn by the navigation presenter straight from MapboxNavigation.
+        val previewRoutes = if (isPreview) routes else emptyList()
+        val wasPreviewShown = isPreviewShown
+        isPreviewShown = previewRoutes.isNotEmpty()
+        routesPreviewPresenter.setRoutes(previewRoutes)
+        if (wasPreviewShown && !isPreviewShown) {
+            screenContext.camera.activateCamera(navigationPresenter.camera)
         }
-        if (routes.isEmpty()) {
-            viewportDataSource?.clearRouteData()
-        } else {
-            viewportDataSource?.onRouteChanged(routes.first())
-        }
-        viewportDataSource?.evaluate()
     }
 
     private fun applyCameraAction(action: CameraAction) {
         when (action) {
-            CameraAction.FOLLOWING -> navigationCamera?.requestNavigationCameraToFollowing()
-            CameraAction.OVERVIEW -> navigationCamera?.requestNavigationCameraToOverview()
+            CameraAction.FOLLOWING -> {
+                navigationPresenter.camera.setMode(CameraMode.NAVIGATION)
+                screenContext.camera.activateCamera(navigationPresenter.camera)
+            }
+            CameraAction.OVERVIEW -> if (isPreviewShown) {
+                screenContext.camera.activateCamera(routesPreviewPresenter.camera)
+            } else {
+                navigationPresenter.camera.setMode(CameraMode.ROUTE_OVERVIEW)
+                screenContext.camera.activateCamera(navigationPresenter.camera)
+            }
             CameraAction.NONE -> Unit
         }
     }
@@ -456,20 +419,18 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
                 requestRoute(point)
                 true
             },
-            style = {
-                MapboxStandardStyle(
-                    standardStyleState = rememberStandardStyleState {
-                        configurationsState.show3dObjects = BooleanValue(true)
-                        configurationsState.show3dBuildings = BooleanValue(true)
-                    },
-                )
-            },
+            // HD style, so the coordination layer can render the 3D lanes.
+            style = { MapStyle(style = Lanes3dMapStyle.HD_STYLE_URI) },
             compass = {},
         ) {
             DisposableMapEffect(Unit) { mapView ->
-                mapboxMap = mapView.mapboxMap
-                mapView.mapboxMap.setCamera(CameraOptions.Builder().pitch(0.0).build())
+                screenContext.setMap(mapView)
+                screenContext.camera.activateCamera(
+                    if (isPreviewShown) routesPreviewPresenter.camera else navigationPresenter.camera,
+                )
 
+                // Before the trip session starts, center the map on the device location once.
+                // Starting the trip session is billed, so it is not started just to show the map.
                 var hasCenteredOnDeviceLocation = false
                 val positionListener = OnIndicatorPositionChangedListener { point ->
                     if (!isTripSessionStarted && !hasCenteredOnDeviceLocation) {
@@ -478,49 +439,19 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
                             CameraOptions.Builder().center(point).zoom(15.0).build(),
                         )
                     }
-                    val update = routeLineApi.updateTraveledRouteLine(point)
-                    mapView.mapboxMap.style?.let { style ->
-                        routeLineView.renderRouteLineUpdate(style, update)
-                    }
                 }
-                mapView.location.apply {
-                    addOnIndicatorPositionChangedListener(positionListener)
-                    locationPuck = LocationPuck2D(
-                        bearingImage = ImageHolder.from(R.drawable.mapbox_navigation_puck_icon),
-                    )
-                    puckBearingEnabled = true
-                }
-
-                val dataSource = MapboxNavigationViewportDataSource(mapView.mapboxMap)
-                dataSource.options.followingFrameOptions.defaultPitch = 0.0
-                viewportDataSource = dataSource
-                dataSource.followingPadding = EdgeInsets(180.0, 40.0, 150.0, 40.0)
-                dataSource.overviewPadding = EdgeInsets(140.0, 40.0, 120.0, 40.0)
-
-                val camera = NavigationCamera(mapView.mapboxMap, mapView.camera, dataSource)
-                navigationCamera = camera
-                mapView.camera.addCameraAnimationsLifecycleListener(
-                    NavigationBasicGesturesHandler(camera),
-                )
-
-                mapView.mapboxMap.getStyle { style ->
-                    routeLineView.initializeLayers(style)
-                }
+                mapView.location.addOnIndicatorPositionChangedListener(positionListener)
 
                 onDispose {
                     mapView.location.removeOnIndicatorPositionChangedListener(positionListener)
-                    navigationCamera = null
-                    viewportDataSource = null
-                    mapboxMap = null
+                    screenContext.setMap(null)
                 }
             }
             MapEffect(isTripSessionStarted, hasLocationPermission) { mapView ->
-                // Device location centers the map without starting a billed trip session.
-                // Switch to navigation's enhanced/replayed locations only after the button click.
-                mapView.location.setLocationProvider(
-                    if (isTripSessionStarted) navigationLocationProvider else deviceLocationProvider,
-                )
-                mapView.location.enabled = hasLocationPermission
+                // Show the device location only until the trip session starts. After that the
+                // coordination layer draws its own puck from navigation's enhanced locations.
+                mapView.location.setLocationProvider(deviceLocationProvider)
+                mapView.location.enabled = hasLocationPermission && !isTripSessionStarted
             }
         }
     }
@@ -589,6 +520,8 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         const val USE_SIMULATED_ROUTE_REPLAY = true
 
         private const val LOG_TAG = "MainActivity"
+        private val FOLLOWING_PADDING = EdgeInsets(180.0, 40.0, 150.0, 40.0)
+        private val OVERVIEW_PADDING = EdgeInsets(140.0, 40.0, 120.0, 40.0)
         private val replayRouteSession by lazy { ReplayRouteSession() }
 
         @SuppressLint("MissingPermission")

@@ -1,0 +1,193 @@
+package com.mapbox.navigation.examples.androidauto.lanes3d
+
+import android.graphics.Rect
+import androidx.car.app.CarContext
+import androidx.car.app.CarToast
+import androidx.car.app.Screen
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.Template
+import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import com.mapbox.android.core.permissions.PermissionsManager
+import com.mapbox.maps.EdgeInsets
+import com.mapbox.maps.MapboxExperimental
+import com.mapbox.maps.extension.androidauto.MapboxCarMap
+import com.mapbox.maps.extension.androidauto.MapboxCarMapObserver
+import com.mapbox.maps.extension.androidauto.MapboxCarMapSurface
+import com.mapbox.maps.logW
+import com.mapbox.navigation.base.route.NavigationRoute
+import com.mapbox.navigation.coordination.scope.presenter.NavigationPresenter
+import com.mapbox.navigation.coordination.scope.presenter.PresentersScreenContext
+import com.mapbox.navigation.coordination.scope.presenter.map.CameraMode
+import com.mapbox.navigation.core.MapboxNavigation
+import com.mapbox.navigation.core.directions.session.RoutesObserver
+import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
+import com.mapbox.navigation.core.lifecycle.MapboxNavigationObserver
+import com.mapbox.navigation.core.trip.session.TripSessionState
+import com.mapbox.navigation.core.trip.session.TripSessionStateObserver
+import com.mapbox.navigation.examples.androidauto.R
+import com.mapbox.navigation.examples.androidauto.app.MainActivity
+import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dCoordination.logQuality
+
+/**
+ * The navigation screen of the 3D lanes session.
+ *
+ * The route line, the location indicator and the camera are all managed by the coordination
+ * layer ([NavigationPresenter]); this screen only hands it the car [com.mapbox.maps.MapView] and
+ * exposes a few actions. Routes come from [MapboxNavigation], so a route requested on the phone
+ * is shown on the car as well.
+ *
+ * See [Lanes3dCoordination.createNavigationPresenter] for the HD configuration.
+ */
+@OptIn(MapboxExperimental::class)
+internal class Lanes3dNavigationScreen(
+    carContext: CarContext,
+    private val mapboxCarMap: MapboxCarMap,
+) : Screen(carContext) {
+
+    private val screenContext: PresentersScreenContext = PresentersScreenContext.create()
+
+    // The navigation context is shared with the phone screen (MainActivity).
+    private val presenter: NavigationPresenter =
+        Lanes3dCoordination.createNavigationPresenter(screenContext)
+
+    @CameraMode.Type
+    private var cameraMode: Int = CameraMode.NAVIGATION
+    private var isTripSessionStarted = false
+    private var hasRoutes = false
+
+    private val carMapObserver = object : MapboxCarMapObserver {
+        override fun onAttached(mapboxCarMapSurface: MapboxCarMapSurface) {
+            val mapView = mapboxCarMapSurface.mapView
+            if (mapView == null) {
+                logW(TAG, "MapboxCarMap must use MapboxCarMapType.MAP_VIEW for coordination")
+                return
+            }
+            screenContext.setMap(mapView)
+            screenContext.camera.activateCamera(presenter.camera)
+        }
+
+        override fun onDetached(mapboxCarMapSurface: MapboxCarMapSurface) {
+            // Release the map, otherwise the coordination layer would leak the destroyed view.
+            screenContext.setMap(null)
+        }
+
+        override fun onVisibleAreaChanged(visibleArea: Rect, edgeInsets: EdgeInsets) {
+            // Keep the puck and the route clear of the car UI (action strip, maneuver card).
+            presenter.configure {
+                camera {
+                    following { padding(edgeInsets) }
+                    routeOverview { padding(edgeInsets) }
+                }
+            }
+        }
+    }
+
+    private val tripSessionStateObserver = TripSessionStateObserver { state ->
+        isTripSessionStarted = state == TripSessionState.STARTED
+        invalidate()
+    }
+
+    private val routesObserver = RoutesObserver { result ->
+        hasRoutes = result.navigationRoutes.isNotEmpty()
+        if (!hasRoutes) setCameraMode(CameraMode.NAVIGATION)
+        invalidate()
+    }
+
+    private val navigationObserver = object : MapboxNavigationObserver {
+        override fun onAttached(mapboxNavigation: MapboxNavigation) {
+            mapboxNavigation.registerTripSessionStateObserver(tripSessionStateObserver)
+            mapboxNavigation.registerRoutesObserver(routesObserver)
+        }
+
+        override fun onDetached(mapboxNavigation: MapboxNavigation) {
+            mapboxNavigation.unregisterTripSessionStateObserver(tripSessionStateObserver)
+            mapboxNavigation.unregisterRoutesObserver(routesObserver)
+        }
+    }
+
+    init {
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onCreate(owner: LifecycleOwner) {
+                MapboxNavigationApp.registerObserver(navigationObserver)
+                mapboxCarMap.registerObserver(carMapObserver)
+                presenter.logQuality(lifecycleScope, TAG)
+            }
+
+            override fun onDestroy(owner: LifecycleOwner) {
+                mapboxCarMap.unregisterObserver(carMapObserver)
+                MapboxNavigationApp.unregisterObserver(navigationObserver)
+                screenContext.setMap(null)
+                presenter.destroy()
+            }
+        })
+    }
+
+    override fun onGetTemplate(): Template {
+        val actionStrip = ActionStrip.Builder()
+        if (!isTripSessionStarted) {
+            actionStrip.addAction(
+                Action.Builder()
+                    .setTitle(carContext.getString(R.string.lanes3d_start_free_drive))
+                    .setOnClickListener { startFreeDrive() }
+                    .build(),
+            )
+        }
+        if (hasRoutes) {
+            actionStrip.addAction(cameraModeAction())
+            actionStrip.addAction(
+                Action.Builder()
+                    .setTitle(carContext.getString(R.string.lanes3d_stop))
+                    .setOnClickListener { stopNavigation() }
+                    .build(),
+            )
+        }
+        if (isTripSessionStarted && !hasRoutes) {
+            // The action strip must not be empty.
+            actionStrip.addAction(Action.APP_ICON)
+        }
+        return NavigationTemplate.Builder()
+            .setActionStrip(actionStrip.build())
+            .build()
+    }
+
+    private fun cameraModeAction(): Action {
+        val (title, nextMode) = if (cameraMode == CameraMode.NAVIGATION) {
+            R.string.lanes3d_overview to CameraMode.ROUTE_OVERVIEW
+        } else {
+            R.string.lanes3d_recenter to CameraMode.NAVIGATION
+        }
+        return Action.Builder()
+            .setTitle(carContext.getString(title))
+            .setOnClickListener { setCameraMode(nextMode) }
+            .build()
+    }
+
+    private fun setCameraMode(@CameraMode.Type mode: Int) {
+        if (cameraMode == mode) return
+        cameraMode = mode
+        presenter.camera.setMode(mode)
+        invalidate()
+    }
+
+    private fun startFreeDrive() {
+        val navigation = MapboxNavigationApp.current()
+        if (navigation == null || !PermissionsManager.areLocationPermissionsGranted(carContext)) {
+            CarToast.makeText(carContext, R.string.car_navigation_not_ready, CarToast.LENGTH_LONG).show()
+            return
+        }
+        // Starting a trip session begins billing. Only start in response to this button click.
+        MainActivity.startTripSession(navigation)
+    }
+
+    private fun stopNavigation() {
+        MapboxNavigationApp.current()?.setNavigationRoutes(emptyList<NavigationRoute>())
+    }
+
+    private companion object {
+        private const val TAG = "Lanes3dNavigationScreen"
+    }
+}
