@@ -83,4 +83,4 @@ quality=HD_LITE, possible=HD_LITE, hdCoverage=true, activeGuidance=true
   secret token with `Downloads:Read` scope must be set as `MAPBOX_DOWNLOADS_TOKEN` in
   `~/.gradle/gradle.properties`.
 
-For implementation details, see [3D_LANES_AGENT.md](3D_LANES_AGENT.md).
+For implementation details, see [AGENTS.md](AGENTS.md).
