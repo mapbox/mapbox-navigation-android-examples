@@ -14,7 +14,7 @@ import com.mapbox.maps.extension.androidauto.mapboxMapInstaller
 import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
 
 /**
- * A custom Android Auto session showcasing the experimental 3D lanes (HD Full) navigation.
+ * A custom Android Auto session showcasing the experimental 3D lanes (HD Lite) navigation.
  *
  * Unlike [com.mapbox.navigation.examples.androidauto.car.MainCarSession], it does not use the
  * Mapbox Android Auto components. The car map runs in [MapboxCarMapType.MAP_VIEW] mode, which

@@ -1,42 +1,54 @@
 package com.mapbox.navigation.examples.androidauto.lanes3d
 
 /**
- * Navigator configuration for HD Full (3D lanes) map matching, taken from the
- * Coordination HD Full guide:
- * https://docs.mapbox.com/android/navigation/guides/advanced/coordination-hd-full/
- *
- * Values are vehicle specific. Contact Mapbox to tune them for production.
+ * Navigator configuration for HD Lite (3D lanes) map matching, taken from the
+ * Coordination guide:
+ * https://docs.mapbox.com/android/navigation/guides/advanced/coordination/
  */
 internal object Lanes3dNavigationConfig {
 
-    const val HD_FULL_CUSTOM_CONFIG = """
+    const val HD_LITE_CUSTOM_CONFIG = """
 {
   "navigation": {
-    "headingPolicy": {
-      "mode": 1,
-      "speedDiffThresholdMps": 10
-    },
-    "deadReckoningDetector": {
-      "deadReckoningDetectorType": 1,
-      "garminConfig": {
-        "goodSignalAccuracyThreshold": 10
-      }
-    },
     "hd": {
       "enabled": true,
       "mapMatcher": {
         "emissionCost": {
           "camera": {
-            "mode": 0,
-            "localizedModeConfig": {
-              "laneIndexPenalty": 5,
-              "sideLanesPenalty": 5,
-              "middleLanesIndexPenalty": 2
-            }
+            "enableLanesComparison": false,
+            "enableRoadMarkingsComparison": false
+          }
+        }
+      },
+      "offRoad": {
+        "transitionPointOffRoadDetector": {
+          "percentAlongMultiplier": 1.5
+        }
+      },
+      "route": {
+        "adaptableCandidateFinder": {
+          "mediumRoadClassFilter": {
+            "headingTolerance": 55.0
           }
         },
-        "cameraInputProcessor": {
-          "processRawData": false
+        "alternatives": {
+          "adaptableCandidateFinder": {
+            "mediumRoadClassFilter": {
+              "headingTolerance": 55.0
+            }
+          },
+          "routeLaneGuidance": {
+            "maxForwardDistance": 2000
+          },
+          "viterbiRouteMatcher": {
+            "lookAheadInAdvance": 2500
+          }
+        },
+        "routeLaneGuidance": {
+          "maxForwardDistance": 2000
+        },
+        "viterbiRouteMatcher": {
+          "lookAheadInAdvance": 2500
         }
       }
     }

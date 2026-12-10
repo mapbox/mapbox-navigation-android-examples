@@ -8,9 +8,6 @@ import com.mapbox.navigation.coordination.scope.presenter.PresentersScreenContex
 import com.mapbox.navigation.coordination.scope.presenter.map.indicator.LocationIndicator3DConfig
 import com.mapbox.navigation.coordination.scope.presenter.map.routeline.VanishingRouteLineStyle
 import com.mapbox.navigation.coordination.scope.presenter.store.NavigationDefinitionQuality
-import com.mapbox.navigation.coordinator.fullhd.HD_FULL
-import com.mapbox.navigation.coordinator.fullhd.hdFull
-import com.mapbox.navigation.coordinator.fullhd.hdFullZoomThreshold
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,17 +34,15 @@ internal object Lanes3dCoordination {
      * Creates a [NavigationPresenter] for one screen. The presenter draws the route line, the
      * location indicator and the 3D lanes, and drives the camera of the screen's map.
      *
-     * HD Full needs vehicle sensor data (`HdFullSensorDataProvider`), which a phone does not
-     * have, so navigation runs in HD Lite with lane level guidance enabled. The quality falls
-     * back to SD without HD coverage or when the camera is zoomed out past the thresholds.
+     * Navigation runs in HD Lite with lane level guidance enabled. The quality falls back to SD
+     * without HD coverage or when the camera is zoomed out past the HD Lite threshold.
      */
     fun createNavigationPresenter(screenContext: PresentersScreenContext): NavigationPresenter =
         NavigationPresenter.create(screenContext, navigationContext) {
-            navigationQuality(NavigationDefinitionQuality.HD_FULL)
-            // Zooms match the Navigation SDK QA app. HD is only shown when the camera zooms past
-            // the thresholds, so the following camera must zoom in that far.
+            navigationQuality(NavigationDefinitionQuality.HD_LITE)
+            // HD Lite is only shown when the camera zooms past the threshold, so the following
+            // camera must zoom in that far.
             camera {
-                hdFullZoomThreshold(HD_FULL_MIN_ZOOM)
                 hdLiteZoomThreshold(HD_LITE_MIN_ZOOM)
                 following {
                     minZoom(SD_MIN_ZOOM)
@@ -55,11 +50,6 @@ internal object Lanes3dCoordination {
                     hdLite {
                         minZoom(HD_LITE_MIN_ZOOM)
                         maxZoom(HD_LITE_MAX_ZOOM)
-                    }
-                    hdFull {
-                        minZoom(HD_FULL_MIN_ZOOM)
-                        maxZoom(HD_FULL_MAX_ZOOM)
-                        defaultPitch(HD_FULL_PITCH)
                     }
                 }
             }
@@ -98,17 +88,13 @@ internal object Lanes3dCoordination {
     }
 
     private fun NavigationDefinitionQuality.displayName(): String = when (this) {
-        NavigationDefinitionQuality.HD_FULL -> "HD_FULL"
         NavigationDefinitionQuality.HD_LITE -> "HD_LITE"
         NavigationDefinitionQuality.SD -> "SD"
         else -> toString()
     }
 
     private const val SD_MIN_ZOOM = 12.5
-    private const val SD_MAX_ZOOM = 16.35
+    private const val SD_MAX_ZOOM = 14.35
     private const val HD_LITE_MIN_ZOOM = 16.35
     private const val HD_LITE_MAX_ZOOM = 17.99
-    private const val HD_FULL_MIN_ZOOM = 19.5
-    private const val HD_FULL_MAX_ZOOM = 20.0
-    private const val HD_FULL_PITCH = 60.0
 }

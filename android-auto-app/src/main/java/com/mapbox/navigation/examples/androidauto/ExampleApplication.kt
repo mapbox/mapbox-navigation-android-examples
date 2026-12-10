@@ -26,7 +26,7 @@ class ExampleApplication : Application() {
             NavigationOptions.Builder(applicationContext)
                 .deviceProfile(
                     DeviceProfile.Builder()
-                        .customConfig(Lanes3dNavigationConfig.HD_FULL_CUSTOM_CONFIG)
+                        .customConfig(Lanes3dNavigationConfig.HD_LITE_CUSTOM_CONFIG)
                         .build(),
                 )
                 .routingTilesOptions(

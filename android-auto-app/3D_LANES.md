@@ -32,7 +32,7 @@ The day/night mode of the car switches the style's light preset.
 
 ### 3. The coordination layer draws the navigation
 
-The **coordination layer** (`coordination-full-hd`) draws the route, the vehicle puck and the
+The **coordination layer** (`coordination`) draws the route, the vehicle puck and the
 3D lanes, and moves the camera. The app only gives it the map:
 
 ```kotlin
@@ -74,13 +74,10 @@ quality=HD_LITE, possible=HD_LITE, hdCoverage=true, activeGuidance=true
 | `activeGuidance=false` | No route is active. 3D lanes need a route. |
 | `quality=SD` | The camera is zoomed out, or HD data is not ready yet. |
 
-The best quality you'll get is **HD Lite**. The highest level, **HD Full**, needs live sensor data
-from the vehicle (lane detection, perception), which a phone doesn't have.
-
 ## Requirements
 
 - Navigation SDK `3.37.0-rc.1` / Maps SDK `11.37.0-rc.1` or newer.
-- `coordination-full-hd` is a private preview module. Your Mapbox account must have access, and a
+- `coordination` is a private preview module. Your Mapbox account must have access, and a
   secret token with `Downloads:Read` scope must be set as `MAPBOX_DOWNLOADS_TOKEN` in
   `~/.gradle/gradle.properties`.
 

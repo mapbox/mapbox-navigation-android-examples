@@ -24,11 +24,11 @@ Reference code: `src/main/java/com/mapbox/navigation/examples/androidauto/lanes3
 
 ```groovy
 implementation("com.mapbox.navigationcore:android-ndk27:3.37.0-rc.1")
-implementation("com.mapbox.navigationcore:coordination-full-hd-ndk27:3.37.0-rc.1") // pulls coordination-ndk27 + navsdk-hd
+implementation("com.mapbox.navigationcore:coordination-ndk27:3.37.0-rc.1")
 // Maps 11.37.0-rc.1 (incl. maps-androidauto) comes transitively and is the minimum for MAP_VIEW.
 ```
 
-`coordination-full-hd` is **private preview**. The Mapbox maven repo needs basic auth. Add
+`coordination` is **private preview**. The Mapbox maven repo needs basic auth. Add
 credentials only when the token exists, so other modules keep building (root `build.gradle`):
 
 ```groovy
@@ -45,12 +45,12 @@ maven {
 ## NavigationOptions (HD map matching)
 
 HD needs a custom navigator config and HD tiles on `NavigationOptions` (not on the presenter).
-See `ExampleApplication.kt` and `Lanes3dNavigationConfig.HD_FULL_CUSTOM_CONFIG` (JSON copied from
-the Coordination HD Full guide). Opt in to `ExperimentalMapboxNavigationAPI`.
+See `ExampleApplication.kt` and `Lanes3dNavigationConfig.HD_LITE_CUSTOM_CONFIG` (JSON copied from
+the Coordination guide). Opt in to `ExperimentalMapboxNavigationAPI`.
 
 ```kotlin
 NavigationOptions.Builder(context)
-    .deviceProfile(DeviceProfile.Builder().customConfig(HD_FULL_CUSTOM_CONFIG).build())
+    .deviceProfile(DeviceProfile.Builder().customConfig(HD_LITE_CUSTOM_CONFIG).build())
     .routingTilesOptions(
         RoutingTilesOptions.Builder()
             .hdTilesOptions(DomainTilesOptions.defaultHdTilesOptions())
@@ -100,14 +100,12 @@ val navigationContext: PresentersNavigationContextAppBased by lazy { PresentersN
 // ONE screen context + presenter per screen/map.
 val screenContext = PresentersScreenContext.create()
 val presenter = NavigationPresenter.create(screenContext, navigationContext) {
-    navigationQuality(NavigationDefinitionQuality.HD_FULL) // import com.mapbox.navigation.coordinator.fullhd.HD_FULL
+    navigationQuality(NavigationDefinitionQuality.HD_LITE)
     camera {
-        hdFullZoomThreshold(19.5) // fullhd extension
         hdLiteZoomThreshold(16.35)
         following {
-            minZoom(10.5); maxZoom(16.35)
+            minZoom(12.5); maxZoom(14.35)
             hdLite { minZoom(16.35); maxZoom(17.99) }
-            hdFull { minZoom(19.5); maxZoom(20.0); defaultPitch(60.0) } // fullhd extension
         }
     }
     laneLevelGuidance { enabledInHdLite(true) }
@@ -135,14 +133,8 @@ Wiring:
 ## Critical gotchas (learned the hard way)
 
 - **HD only activates above a zoom threshold.** The default following zoom stays below it, so the
-  map stays in SD and shows no lanes. The thresholds are: hard HD Lite floor 15.0; HD Lite default
-  16.35 here; HD Full default 20.0 (19.5 here). Configure the following zooms as above.
-- **HD Full needs vehicle sensor data.** `canShowHdFull` requires native HD Full availability, which
-  needs an `HdFullSensorDataProvider` registered with
-  `navigationContext.setHdFullSensorDataProvider(...)` that provides at least `localizedLaneDataFlow` or
-  `perceptionDataFlow`. Without it the SDK logs `HdFullSensorDataProvider is missing` and the
-  quality caps at **HD Lite**. A typical source is the vehicle's ADAS/camera stack, or recorded
-  sensor data replayed for testing.
+  map stays in SD and shows no lanes. The HD Lite threshold has a hard floor of 15.0 and is 16.35
+  here. Configure the following zooms as above.
 - **Lane-level guidance is off in HD Lite by default.** Set `laneLevelGuidance { enabledInHdLite(true) }`
   or no lanes are drawn in HD Lite.
 - **HD needs an active route and HD coverage.** Without a route, the quality is at most
@@ -223,4 +215,3 @@ but `quality` is SD, the camera is too far out. The tags are `Lanes3dNavigationS
 ## Sources
 
 - Coordination guide: https://docs.mapbox.com/android/navigation/guides/advanced/coordination/
-- Coordination HD Full guide: https://docs.mapbox.com/android/navigation/guides/advanced/coordination-hd-full/

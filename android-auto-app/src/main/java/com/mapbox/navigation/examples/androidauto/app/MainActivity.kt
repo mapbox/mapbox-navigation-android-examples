@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -262,6 +263,7 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
                 MapboxMapScreen()
                 ManeuverBanner()
                 CarAppStateOverlay()
+                RecenterButton()
             }
         }
     }
@@ -469,6 +471,32 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
             factory = { MapboxManeuverView(it) },
             update = { it.renderManeuvers(ExpectedFactory.createValue(maneuvers)) },
         )
+    }
+
+    /**
+     * Shown when no presenter camera drives the map, for example after the user panned or zoomed
+     * it (map gestures make the coordination layer give up the camera). Tapping it hands the
+     * camera back: to the route preview while a preview is shown, otherwise to navigation.
+     */
+    @Composable
+    private fun BoxScope.RecenterButton() {
+        val activeCamera by screenContext.camera.activeCamera.collectAsState()
+        if (activeCamera != null || !isTripSessionStarted) return
+        Button(
+            onClick = {
+                if (isPreviewShown) {
+                    applyCameraAction(CameraAction.OVERVIEW)
+                } else {
+                    applyCameraAction(CameraAction.FOLLOWING)
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                // Above the full-width bottom buttons (Start navigation, Arrived - Done).
+                .padding(end = 16.dp, bottom = 88.dp),
+        ) {
+            Text("Recenter")
+        }
     }
 
     @Composable

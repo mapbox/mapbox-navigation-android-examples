@@ -65,8 +65,8 @@ dependencies {
     implementation("com.mapbox.navigationcore:android-ndk27:3.37.0-rc.1")
     implementation("com.mapbox.navigationcore:android-auto-components-ndk27:3.37.0-rc.1")
     implementation("com.mapbox.navigationcore:ui-components-ndk27:3.37.0-rc.1")
-    // Private preview: coordination layer with HD Full (3D lanes) support.
-    implementation("com.mapbox.navigationcore:coordination-full-hd-ndk27:3.37.0-rc.1")
+    // Private preview: coordination layer with HD Lite (3D lanes) support.
+    implementation("com.mapbox.navigationcore:coordination-ndk27:3.37.0-rc.1")
     implementation("com.mapbox.extension:maps-compose-ndk27:11.37.0-rc.1")
 
     implementation("androidx.activity:activity-compose:1.13.0")

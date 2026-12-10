@@ -11,8 +11,8 @@ import com.mapbox.maps.logW
  * Loads the map style of the 3D lanes session and keeps its light preset in sync with the car's
  * day/night mode.
  *
- * 3D lanes (HD Full) need an HD-compatible style. [HD_STYLE_URI] is the HD roads style the
- * Navigation SDK QA app uses for HD Full with the default HD tiles.
+ * 3D lanes (HD Lite) need an HD-compatible style. [HD_STYLE_URI] is the HD roads style that
+ * matches the default HD tiles.
  *
  * The style imports Mapbox Standard as `basemap`, so the Standard light preset applies to it.
  */
