@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
@@ -425,6 +427,10 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
             // HD style, so the coordination layer can render the 3D lanes.
             style = { MapStyle(style = Lanes3dMapStyle.HD_STYLE_URI) },
             compass = {},
+            // The Mapbox logo and attribution are required. Lift them above the full-width
+            // bottom button, which would otherwise cover them.
+            logo = { Logo(contentPadding = ornamentPadding(start = 4.dp)) },
+            attribution = { Attribution(contentPadding = ornamentPadding(start = 92.dp)) },
         ) {
             DisposableMapEffect(Unit) { mapView ->
                 screenContext.setMap(mapView)
@@ -478,6 +484,19 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
      * it (map gestures make the coordination layer give up the camera). Tapping it hands the
      * camera back: to the route preview while a preview is shown, otherwise to navigation.
      */
+    /** Padding of the logo and attribution, see [CarAppStateOverlay] for the bottom button. */
+    private fun ornamentPadding(start: Dp): PaddingValues {
+        val hasBottomButton = !isTripSessionStarted ||
+            uiState is CarAppUiState.RoutePreview ||
+            uiState is CarAppUiState.Arrival
+        return PaddingValues(
+            start = start,
+            top = 4.dp,
+            end = 4.dp,
+            bottom = if (hasBottomButton) BOTTOM_BUTTON_HEIGHT else 4.dp,
+        )
+    }
+
     @Composable
     private fun BoxScope.RecenterButton() {
         val activeCamera by screenContext.camera.activeCamera.collectAsState()
@@ -550,6 +569,9 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
 
         private const val LOG_TAG = "MainActivity"
         private val FOLLOWING_PADDING = EdgeInsets(180.0, 40.0, 150.0, 40.0)
+
+        // Full-width bottom button: 40.dp high plus 16.dp padding above and below.
+        private val BOTTOM_BUTTON_HEIGHT = 72.dp
         private val OVERVIEW_PADDING = EdgeInsets(140.0, 40.0, 120.0, 40.0)
         private val replayRouteSession by lazy { ReplayRouteSession() }
 

@@ -12,6 +12,7 @@ import com.mapbox.maps.extension.androidauto.MapboxCarMap
 import com.mapbox.maps.extension.androidauto.MapboxCarMapType
 import com.mapbox.maps.extension.androidauto.mapboxMapInstaller
 import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
+import com.mapbox.navigation.ui.androidauto.map.logo.CarLogoRenderer
 
 /**
  * A custom Android Auto session showcasing the experimental 3D lanes (HD Lite) navigation.
@@ -31,10 +32,13 @@ class Lanes3dCarSession : Session() {
     private val mapStyle = Lanes3dMapStyle()
 
     // MAP_VIEW requires textureView = false and the lifecycle plugin, both of which are defaults
-    // of MapInitOptions. Ornament plugins (logo, compass, ...) are removed by MapboxCarMap.
+    // of MapInitOptions. Ornament plugins (logo, compass, ...) are removed by MapboxCarMap, so
+    // the Mapbox logo is drawn as a car map widget by CarLogoRenderer. It sits in the bottom
+    // right corner of the visible area, clear of the car UI.
     // styleUri = null skips the default style; Lanes3dMapStyle loads the configured one.
     private val mapboxCarMap: MapboxCarMap = mapboxMapInstaller(MapboxCarMap(MapboxCarMapType.MAP_VIEW))
         .onCreated(mapStyle)
+        .onResumed(CarLogoRenderer())
         .install { carContext -> MapInitOptions(context = carContext, styleUri = null) }
 
     init {
