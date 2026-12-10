@@ -69,6 +69,7 @@ import com.mapbox.navigation.examples.androidauto.PhoneScreen
 import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dCoordination
 import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dCoordination.logQuality
 import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dMapStyle
+import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dSimulation
 import com.mapbox.navigation.tripdata.maneuver.api.MapboxManeuverApi
 import com.mapbox.navigation.tripdata.maneuver.model.Maneuver
 import com.mapbox.navigation.ui.androidauto.screenmanager.MapboxScreen
@@ -524,12 +525,19 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
         private val OVERVIEW_PADDING = EdgeInsets(140.0, 40.0, 120.0, 40.0)
         private val replayRouteSession by lazy { ReplayRouteSession() }
 
+        /**
+         * Starts the trip session. When the 3D lanes SIMULATION setting is on, simulated
+         * locations are used ([Lanes3dSimulation]); otherwise the app default applies.
+         */
         @SuppressLint("MissingPermission")
         internal fun startTripSession(
             navigation: MapboxNavigation,
             useSimulatedRouteReplay: Boolean = USE_SIMULATED_ROUTE_REPLAY,
+            ignoreSimulationSetting: Boolean = false,
         ) {
-            if (useSimulatedRouteReplay) {
+            if (!ignoreSimulationSetting && Lanes3dSimulation.enabled.value) {
+                Lanes3dSimulation.start(navigation)
+            } else if (useSimulatedRouteReplay) {
                 // Share one replay observer between the phone and car lifecycles.
                 MapboxNavigationApp.registerObserver(replayRouteSession)
                 if (navigation.getTripSessionState() != TripSessionState.STARTED) {
@@ -538,6 +546,11 @@ class MainActivity : AppCompatActivity(), PhoneScreen {
             } else if (navigation.getTripSessionState() != TripSessionState.STARTED) {
                 navigation.startTripSession()
             }
+        }
+
+        /** Stops the app-default route replay, so another replay can drive the replayer. */
+        internal fun stopRouteReplay() {
+            MapboxNavigationApp.unregisterObserver(replayRouteSession)
         }
     }
 }

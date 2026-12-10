@@ -147,12 +147,29 @@ Wiring:
   or no lanes are drawn in HD Lite.
 - **HD needs an active route and HD coverage.** Without a route, the quality is at most
   `HdLite.RouteLine`, and `hdCoverageAvailable` must be true.
+- **Vanishing route line uses `TRANSPARENT`, not `VANISHING_DISABLED`.** Configure
+  `routeLine { vanishingRouteLineStyle(VanishingRouteLineStyle.TRANSPARENT) }` on the
+  `NavigationPresenter`. The enum KDoc is misleading. The native mapping is: `TRANSPARENT` →
+  traveled part not visible; `VANISHING_DISABLED` (default) → traveled part drawn as a copy of the
+  route; `TRAVELED_COLORS` → traveled part drawn in `routeLineTraveledColor`. The default route line
+  does not vanish at all.
+- **The puck changes with the quality.** By default SD draws a 2D puck and HD Lite a blue 3D
+  model, so the puck flips every time the quality switches (zoom thresholds, camera transitions,
+  HD fallback). Use the same model in SD with
+  `locationIndicator { sd(LocationIndicator3DConfig.Builder().build()) }`.
 - **Do not create a navigation context per screen.** The app-based context registers with
   `MapboxNavigationApp` and is only released by `destroy()`. A per-screen context without `destroy()`
   leaks.
 - **Remove the old route line, puck and camera from a migrated screen.** For example, the
   `MbxRouteLineView ... Vanishing point state is disabled` log spam came from the old phone route
   line's puck listener, not from the coordination layer.
+- **Car gestures and zoom buttons bypass the coordination layer.** `DefaultMapboxCarMapGestureHandler`
+  moves the camera directly through `MapboxMap.setCamera`, not through the MapView gestures plugin,
+  so the coordination layer doesn't notice and pulls the camera back. Before any manual camera
+  change (pan, pinch, zoom +/-), call `screenContext.camera.deactivateCurrentCamera()`. Recenter and
+  Overview call `presenter.camera.setMode(...)` and then `activateCamera(presenter.camera)`. Read
+  `screenContext.camera.activeCamera` (a `StateFlow`) to decide whether to show Recenter. See
+  `Lanes3dMapControls`.
 - **Before the trip session starts there is no navigation location**, so the coordination puck
   doesn't show. The phone shows the device puck through `mapView.location` only while
   `!isTripSessionStarted` and disables it afterwards to avoid two pucks. Starting the trip session is
@@ -167,9 +184,29 @@ Wiring:
 - `onCreateScreen` pushes `Lanes3dNavigationScreen` and returns `Lanes3dLocationScreen` on top when
   location permission is missing. That screen calls `carContext.requestPermissions(...)` behind a
   `ParkedOnlyOnClickListener` and pops itself once the permission is granted.
-- `Lanes3dNavigationScreen` uses `NavigationTemplate` with an action strip only (Start / Overview /
-  Recenter / Stop). It observes `TripSessionStateObserver` and `RoutesObserver` through a
+- `Lanes3dNavigationScreen` uses `NavigationTemplate` with an action strip (Start / Stop) and a map
+  action strip from `Lanes3dMapControls`. The map action strip matches the main session: pan,
+  recenter or overview, zoom in, zoom out (four actions at most, icons reused from
+  `android-auto-components`). `Lanes3dMapControls.gestureHandler` is set with
+  `mapboxCarMap.setGestureHandler(...)` on create and cleared on destroy. The screen observes `TripSessionStateObserver` and `RoutesObserver` through a
   `MapboxNavigationObserver` and calls `invalidate()` on changes.
+
+## Simulation (testing without HD coverage)
+
+`Lanes3dSimulation` (on by default, toggled from `Lanes3dSettingsScreen`) switches the shared trip session to
+replay:
+- Only **one** `ReplayRouteSession` may be registered. Unregister the app-default one
+  (`MainActivity.stopRouteReplay()`) before registering the simulation's one.
+- Use `ReplayRouteSessionOptions.locationResetEnabled(false)`, otherwise every replay reset pushes
+  the real device location and the puck jumps back.
+- Teleport with `navigation.resetTripSession { replayer.clearEvents(); replayer.pushEvents(listOf(ReplayRouteMapper.mapToUpdateLocation(0.0, point))); replayer.play() }`.
+  Reset callbacks run in order, so this runs after the reset `ReplayRouteSession` requests on
+  attach and isn't cleared by it.
+- When the routes are cleared, `ReplayRouteSession` resets with nothing to play; push the last
+  simulated location again, the same way.
+- `MainActivity.startTripSession` delegates to `Lanes3dSimulation.start` while the toggle is on, so
+  the 3D lanes car Start and the phone Start behave the same. The main car session's Start passes
+  `ignoreSimulationSetting = true` and keeps the app default. The toggle never starts a trip session itself.
 
 ## Debugging
 

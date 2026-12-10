@@ -6,8 +6,10 @@ import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -21,7 +23,6 @@ import com.mapbox.maps.logW
 import com.mapbox.navigation.base.route.NavigationRoute
 import com.mapbox.navigation.coordination.scope.presenter.NavigationPresenter
 import com.mapbox.navigation.coordination.scope.presenter.PresentersScreenContext
-import com.mapbox.navigation.coordination.scope.presenter.map.CameraMode
 import com.mapbox.navigation.core.MapboxNavigation
 import com.mapbox.navigation.core.directions.session.RoutesObserver
 import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
@@ -31,13 +32,14 @@ import com.mapbox.navigation.core.trip.session.TripSessionStateObserver
 import com.mapbox.navigation.examples.androidauto.R
 import com.mapbox.navigation.examples.androidauto.app.MainActivity
 import com.mapbox.navigation.examples.androidauto.lanes3d.Lanes3dCoordination.logQuality
+import com.mapbox.navigation.ui.androidauto.R as AutoR
 
 /**
  * The navigation screen of the 3D lanes session.
  *
  * The route line, the location indicator and the camera are all managed by the coordination
  * layer ([NavigationPresenter]); this screen only hands it the car [com.mapbox.maps.MapView] and
- * exposes a few actions. Routes come from [MapboxNavigation], so a route requested on the phone
+ * exposes a few actions. Map controls (pan, zoom, recenter / overview) live in [Lanes3dMapControls]. Routes come from [MapboxNavigation], so a route requested on the phone
  * is shown on the car as well.
  *
  * See [Lanes3dCoordination.createNavigationPresenter] for the HD configuration.
@@ -54,8 +56,9 @@ internal class Lanes3dNavigationScreen(
     private val presenter: NavigationPresenter =
         Lanes3dCoordination.createNavigationPresenter(screenContext)
 
-    @CameraMode.Type
-    private var cameraMode: Int = CameraMode.NAVIGATION
+    // Pan, zoom and recenter / overview, like the main car session.
+    private val mapControls = Lanes3dMapControls(this, screenContext, presenter)
+
     private var isTripSessionStarted = false
     private var hasRoutes = false
 
@@ -67,11 +70,12 @@ internal class Lanes3dNavigationScreen(
                 return
             }
             screenContext.setMap(mapView)
-            screenContext.camera.activateCamera(presenter.camera)
+            mapControls.onMapAttached(mapView)
         }
 
         override fun onDetached(mapboxCarMapSurface: MapboxCarMapSurface) {
             // Release the map, otherwise the coordination layer would leak the destroyed view.
+            mapControls.onMapDetached()
             screenContext.setMap(null)
         }
 
@@ -93,7 +97,7 @@ internal class Lanes3dNavigationScreen(
 
     private val routesObserver = RoutesObserver { result ->
         hasRoutes = result.navigationRoutes.isNotEmpty()
-        if (!hasRoutes) setCameraMode(CameraMode.NAVIGATION)
+        if (!hasRoutes) mapControls.onRoutesCleared()
         invalidate()
     }
 
@@ -114,10 +118,12 @@ internal class Lanes3dNavigationScreen(
             override fun onCreate(owner: LifecycleOwner) {
                 MapboxNavigationApp.registerObserver(navigationObserver)
                 mapboxCarMap.registerObserver(carMapObserver)
+                mapboxCarMap.setGestureHandler(mapControls.gestureHandler)
                 presenter.logQuality(lifecycleScope, TAG)
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
+                mapboxCarMap.setGestureHandler(null)
                 mapboxCarMap.unregisterObserver(carMapObserver)
                 MapboxNavigationApp.unregisterObserver(navigationObserver)
                 screenContext.setMap(null)
@@ -137,7 +143,6 @@ internal class Lanes3dNavigationScreen(
             )
         }
         if (hasRoutes) {
-            actionStrip.addAction(cameraModeAction())
             actionStrip.addAction(
                 Action.Builder()
                     .setTitle(carContext.getString(R.string.lanes3d_stop))
@@ -145,32 +150,22 @@ internal class Lanes3dNavigationScreen(
                     .build(),
             )
         }
-        if (isTripSessionStarted && !hasRoutes) {
-            // The action strip must not be empty.
-            actionStrip.addAction(Action.APP_ICON)
-        }
+        actionStrip.addAction(
+            Action.Builder()
+                .setIcon(
+                    CarIcon.Builder(
+                        IconCompat.createWithResource(carContext, AutoR.drawable.ic_settings_24px),
+                    ).build(),
+                )
+                .setOnClickListener {
+                    screenManager.push(Lanes3dSettingsScreen(carContext))
+                }
+                .build(),
+        )
         return NavigationTemplate.Builder()
             .setActionStrip(actionStrip.build())
+            .setMapActionStrip(mapControls.buildMapActionStrip(hasRoutes))
             .build()
-    }
-
-    private fun cameraModeAction(): Action {
-        val (title, nextMode) = if (cameraMode == CameraMode.NAVIGATION) {
-            R.string.lanes3d_overview to CameraMode.ROUTE_OVERVIEW
-        } else {
-            R.string.lanes3d_recenter to CameraMode.NAVIGATION
-        }
-        return Action.Builder()
-            .setTitle(carContext.getString(title))
-            .setOnClickListener { setCameraMode(nextMode) }
-            .build()
-    }
-
-    private fun setCameraMode(@CameraMode.Type mode: Int) {
-        if (cameraMode == mode) return
-        cameraMode = mode
-        presenter.camera.setMode(mode)
-        invalidate()
     }
 
     private fun startFreeDrive() {

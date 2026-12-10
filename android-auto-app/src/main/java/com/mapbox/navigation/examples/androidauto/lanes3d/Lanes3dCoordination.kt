@@ -5,6 +5,8 @@ import com.mapbox.navigation.coordination.scope.presenter.NavigationPresenter
 import com.mapbox.navigation.coordination.scope.presenter.PresentersNavigationContext
 import com.mapbox.navigation.coordination.scope.presenter.PresentersNavigationContextAppBased
 import com.mapbox.navigation.coordination.scope.presenter.PresentersScreenContext
+import com.mapbox.navigation.coordination.scope.presenter.map.indicator.LocationIndicator3DConfig
+import com.mapbox.navigation.coordination.scope.presenter.map.routeline.VanishingRouteLineStyle
 import com.mapbox.navigation.coordination.scope.presenter.store.NavigationDefinitionQuality
 import com.mapbox.navigation.coordinator.fullhd.HD_FULL
 import com.mapbox.navigation.coordinator.fullhd.hdFull
@@ -65,6 +67,19 @@ internal object Lanes3dCoordination {
             laneLevelGuidance {
                 enabledInHdLite(true)
             }
+            // Vanishing route line: hide the part of the route that was already driven.
+            // TRANSPARENT maps to the native "traveled route not visible" style, while
+            // VANISHING_DISABLED (the default) keeps the traveled part as a copy of the route.
+            routeLine {
+                vanishingRouteLineStyle(VanishingRouteLineStyle.TRAVELED_COLORS)
+            }
+            // Each quality has its own puck: by default a 2D puck in SD and a blue 3D model in
+            // HD Lite. The quality switches often (zoom thresholds, camera transitions, HD
+            // coverage), which made the puck flip between the two. Use the HD Lite 3D model in
+            // SD as well so the puck looks the same in both.
+            locationIndicator {
+                sd(LocationIndicator3DConfig.Builder().build())
+            }
         }
 
     /**
@@ -89,7 +104,7 @@ internal object Lanes3dCoordination {
         else -> toString()
     }
 
-    private const val SD_MIN_ZOOM = 10.5
+    private const val SD_MIN_ZOOM = 12.5
     private const val SD_MAX_ZOOM = 16.35
     private const val HD_LITE_MIN_ZOOM = 16.35
     private const val HD_LITE_MAX_ZOOM = 17.99

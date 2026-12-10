@@ -59,7 +59,8 @@ internal class CarStartFreeDriveScreen(
             return
         }
         // Starting a trip session begins billing. Only start in response to this button click.
-        MainActivity.startTripSession(navigation)
+        // The 3D lanes SIMULATION setting applies to the 3D lanes session only.
+        MainActivity.startTripSession(navigation, ignoreSimulationSetting = true)
         MapboxScreenManager.replaceTop(carContext.navigationMapScreenKey())
     }
 

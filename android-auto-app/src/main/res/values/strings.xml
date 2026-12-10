@@ -18,9 +18,11 @@
     <string name="lanes3d_location_grant">Grant on phone</string>
     <string name="lanes3d_location_denied">Location permission was not granted.</string>
     <string name="lanes3d_start_free_drive">Start</string>
-    <string name="lanes3d_overview">Overview</string>
-    <string name="lanes3d_recenter">Recenter</string>
     <string name="lanes3d_stop">Stop</string>
+    <string name="lanes3d_settings_title">Settings</string>
+    <string name="lanes3d_settings_simulation">SIMULATION</string>
+    <string name="lanes3d_settings_simulation_description">Simulated location at the Golden Gate Bridge; drives along the route</string>
+    <string name="lanes3d_settings_simulation_tap_start">Simulation is on. Tap Start to begin.</string>
     <!-- TODO: Remove or change this placeholder text -->
     <string name="hello_blank_fragment">Hello blank fragment</string>
 </resources>

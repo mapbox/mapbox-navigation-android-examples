@@ -41,6 +41,10 @@ screenContext.setMap(mapView)
 
 The phone and the car share one coordination setup, so they show the same thing.
 
+On the car, the map buttons work like the main session: pan, zoom in and out, and Recenter or
+Overview. Panning or zooming takes the camera away from the coordination layer, and **Recenter**
+gives it back.
+
 ## Try it
 
 1. Install the app, open it on the phone and grant location permission.
@@ -48,6 +52,13 @@ The phone and the car share one coordination setup, so they show the same thing.
 3. Tap **Start** (car) or **Start free drive** (phone). A trip session starts; this is billed.
 4. Long-press the map on the phone to request a route, then tap **Start navigation**.
 5. The camera zooms in and the 3D lanes appear.
+
+## Simulation
+
+Your real location probably has no HD coverage, so **SIMULATION** is on by default. When you tap
+**Start**, the location jumps to the Golden Gate Bridge (37.80840001116988, -122.47671557148566),
+and a route is driven automatically. To use the app default instead, turn it off in **Settings**
+(gear icon) on the car screen.
 
 ## Why don't I see 3D lanes?
 
