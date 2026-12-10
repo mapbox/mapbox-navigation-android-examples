@@ -21,7 +21,19 @@ allprojects {
         google()
         mavenCentral()
         gradlePluginPortal()
-        maven { url 'https://api.mapbox.com/downloads/v2/releases/maven' }
+        maven {
+            url 'https://api.mapbox.com/downloads/v2/releases/maven'
+            // Private preview modules (e.g. coordination-full-hd) require a secret token with
+            // the Downloads:Read scope set as MAPBOX_DOWNLOADS_TOKEN in ~/.gradle/gradle.properties.
+            def downloadsToken = project.findProperty('MAPBOX_DOWNLOADS_TOKEN')
+            if (downloadsToken) {
+                authentication { basic(BasicAuthentication) }
+                credentials {
+                    username = 'mapbox'
+                    password = downloadsToken
+                }
+            }
+        }
     }
 }
 

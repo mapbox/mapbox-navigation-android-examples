@@ -10,6 +10,17 @@
     <string name="car_start_free_drive_billing">Starting a trip session begins billing, including in free drive.</string>
     <string name="car_start_free_drive_before_voice">Start free drive, wait for your location, then repeat your navigation request.</string>
     <string name="car_navigation_not_ready">Navigation is initializing. Please try again.</string>
+
+    <!-- Experimental 3D lanes Android Auto session -->
+    <string name="lanes3d_app_name">AA-app 3D lanes</string>
+    <string name="lanes3d_location_title">Location permission</string>
+    <string name="lanes3d_location_message">3D lanes navigation needs your location. Grant the permission on your phone.</string>
+    <string name="lanes3d_location_grant">Grant on phone</string>
+    <string name="lanes3d_location_denied">Location permission was not granted.</string>
+    <string name="lanes3d_start_free_drive">Start</string>
+    <string name="lanes3d_overview">Overview</string>
+    <string name="lanes3d_recenter">Recenter</string>
+    <string name="lanes3d_stop">Stop</string>
     <!-- TODO: Remove or change this placeholder text -->
     <string name="hello_blank_fragment">Hello blank fragment</string>
 </resources>
