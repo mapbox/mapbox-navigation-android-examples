@@ -81,9 +81,13 @@ internal class Lanes3dNavigationScreen(
 
         override fun onVisibleAreaChanged(visibleArea: Rect, edgeInsets: EdgeInsets) {
             // Keep the puck and the route clear of the car UI (action strip, maneuver card).
+            // The HD Lite profile does not pick up the SD padding at runtime (its fallback is
+            // fixed at zero), so the insets must be set for HD Lite explicitly.
             presenter.configure {
                 camera {
-                    following { padding(edgeInsets) }
+                    following {
+                        padding(edgeInsets)
+                    }
                     routeOverview { padding(edgeInsets) }
                 }
             }
@@ -176,6 +180,9 @@ internal class Lanes3dNavigationScreen(
         }
         // Starting a trip session begins billing. Only start in response to this button click.
         MainActivity.startTripSession(navigation)
+        // Follow and zoom to the puck. The presenter camera stays active, so it moves to the
+        // puck as soon as the first location of the new trip session arrives.
+        mapControls.recenter()
     }
 
     private fun stopNavigation() {

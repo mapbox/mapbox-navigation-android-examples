@@ -88,6 +88,14 @@ internal class Lanes3dMapControls(
         mapView = null
     }
 
+    /**
+     * Recenters on the puck: hands the camera back to the coordination layer in NAVIGATION
+     * (following) mode, which zooms to the following zoom range of the current quality.
+     */
+    fun recenter() {
+        follow(CameraMode.NAVIGATION)
+    }
+
     /** Called when the routes are cleared: the route overview has nothing to show. */
     fun onRoutesCleared() {
         if (cameraMode == CameraMode.ROUTE_OVERVIEW) follow(CameraMode.NAVIGATION)

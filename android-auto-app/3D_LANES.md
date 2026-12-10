@@ -5,6 +5,8 @@ lane-level roads. The phone screen (`MainActivity`) shows the same 3D lanes.
 
 The regular Android Auto app ("AA-app") is unchanged.
 
+![3D lanes on the Android Auto Desktop Head Unit (left) and on the phone (right)](3d_lanes_example.jpg)
+
 ## How it works
 
 You need three things to see 3D lanes:
